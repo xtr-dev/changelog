@@ -371,7 +371,6 @@ async function cmdInit(cwd: string): Promise<void> {
   }
   const cfg = {
     $schema: 'https://unpkg.com/@xtr-dev/changelog/schema/config.schema.json',
-    bumpMode: 'semver',
     output: {
       versionsJson: {
         path: 'changelog/versions.json',

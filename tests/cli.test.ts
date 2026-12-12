@@ -155,9 +155,42 @@ describe('cli', () => {
       $schema: string
     }
     expect(cfg.$schema).toMatch(/config\.schema\.json$/)
+    expect(cfg).toEqual({
+      $schema: 'https://unpkg.com/@xtr-dev/changelog/schema/config.schema.json',
+      output: {
+        versionsJson: {
+          path: 'changelog/versions.json',
+          archivePath: 'changelog/archive.json',
+          archiveAfter: 10,
+        },
+        markdown: { path: 'CHANGELOG.md', preamble: '' },
+        packageJson: { path: 'package.json' },
+      },
+    })
     expect(cli(repo.cwd, 'init').stderr).toMatch(/already exists/)
     // And the scaffolded config loads.
     expect(cli(repo.cwd, 'preview').code).toBe(0)
+  })
+
+  it('stops on a removed bump mode and still accepts bumpMode "semver"', () => {
+    repo.commit('fix: a')
+    repo.commit('fix: b')
+    const cfgPath = join(repo.cwd, 'changelog.config.json')
+
+    writeFileSync(cfgPath, JSON.stringify({ bumpMode: 'commit-count' }))
+    for (const command of ['preview', 'release']) {
+      const removed = cli(repo.cwd, command)
+      expect(removed.code).toBe(1)
+      expect(removed.stderr).toContain('bumpMode "commit-count" is not supported')
+      expect(removed.stderr).toContain('bumpMap')
+      expect(removed.stderr).toContain('--release-as')
+    }
+    expect(existsSync(join(repo.cwd, 'changelog/versions.json'))).toBe(false)
+
+    writeFileSync(cfgPath, JSON.stringify({ bumpMode: 'semver' }))
+    const kept = cli(repo.cwd, 'preview')
+    expect(kept.code).toBe(0)
+    expect(kept.stdout).toContain('0.0.0 → 0.0.1')
   })
 
   it('reports invalid config clearly', () => {

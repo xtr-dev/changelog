@@ -1,5 +1,4 @@
 export type BumpLevel = 'major' | 'minor' | 'patch' | 'none'
-export type BumpMode = 'semver' | 'commit-count' | 'custom'
 
 export interface RawCommit {
   hash: string
@@ -93,11 +92,13 @@ export interface GroupDef {
 }
 
 export interface ChangelogConfig {
-  /** Bumping strategy. Default 'semver'. */
-  bumpMode: BumpMode
-
-  /** Custom bump function used when bumpMode === 'custom'. */
-  customBump?: (commits: ParsedCommit[], current: string) => string
+  /**
+   * Has no effect. 'semver' is accepted so that configs written for versions
+   * that had other bump modes keep loading; any other value is an error.
+   *
+   * @deprecated The version is always derived with semver. Remove the key.
+   */
+  bumpMode?: 'semver'
 
   /** Starting version when no prior tags exist. Default '0.0.0'. */
   initialVersion: string
@@ -116,7 +117,7 @@ export interface ChangelogConfig {
    */
   bumpMinorPreMajor?: boolean
 
-  /** Map commit type → bump level (semver mode). Breaking always wins. */
+  /** Map commit type → bump level. Breaking always wins. */
   bumpMap: Record<string, BumpLevel>
 
   /** If non-empty, only these types are considered for bumping/output. */

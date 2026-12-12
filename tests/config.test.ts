@@ -12,9 +12,47 @@ const merge = (user: unknown) => mergeConfig(defaultConfig(), user as Partial<Ch
 
 describe('mergeConfig validation', () => {
   it('accepts the defaults and a $schema key', () => {
-    const cfg = merge({ $schema: 'https://example.com/schema.json', bumpMode: 'semver' })
-    expect(cfg.bumpMode).toBe('semver')
+    const cfg = merge({ $schema: 'https://example.com/schema.json' })
     expect('$schema' in cfg).toBe(false)
+    expect(cfg).toEqual(defaultConfig())
+  })
+
+  it('accepts bumpMode "semver" as a no-op and leaves it out of the result', () => {
+    const cfg = merge({ bumpMode: 'semver', bumpMinorPreMajor: true })
+    expect('bumpMode' in cfg).toBe(false)
+    expect(cfg).toEqual({ ...defaultConfig(), bumpMinorPreMajor: true })
+  })
+
+  it('stops on the removed bump modes and says what replaces them', () => {
+    for (const bumpMode of ['commit-count', 'custom']) {
+      let message = ''
+      try {
+        merge({ bumpMode })
+      } catch (err) {
+        message = (err as Error).message
+      }
+      expect(message).toMatch(/^Invalid config:/)
+      expect(message).toContain(`bumpMode "${bumpMode}" is not supported`)
+      expect(message).toContain('removed the commit-count and custom bump modes')
+      expect(message).toContain('bumpMap')
+      expect(message).toContain('--release-as')
+    }
+  })
+
+  it('stops on customBump, with or without a bumpMode', () => {
+    const customBump = (_commits: unknown, current: string) => current
+    expect(() => merge({ customBump })).toThrow(
+      /customBump is not supported.*removed the custom bump mode.*bumpMap.*--release-as/,
+    )
+    expect(() => merge({ bumpMode: 'semver', customBump })).toThrow(/customBump is not supported/)
+    let message = ''
+    try {
+      merge({ bumpMode: 'custom', customBump })
+    } catch (err) {
+      message = (err as Error).message
+    }
+    expect(message).toContain('bumpMode "custom" is not supported')
+    expect(message).toContain('customBump is not supported')
   })
 
   it('rejects unknown keys', () => {
@@ -37,7 +75,7 @@ describe('mergeConfig validation', () => {
     } catch (err) {
       message = (err as Error).message
     }
-    expect(message).toMatch(/bumpMode must be/)
+    expect(message).toMatch(/bumpMode must be 'semver' or left out \(got "fast"\)/)
     expect(message).toMatch(/bumpMap.feat must be one of/)
     expect(message).toMatch(/initialVersion must be a semver string/)
     expect(message).toMatch(/excludeTypes must be an array of strings/)
@@ -56,10 +94,6 @@ describe('mergeConfig validation', () => {
 
   it('still requires at least one output', () => {
     expect(() => merge({ output: { versionsJson: false } })).toThrow(/At least one output/)
-  })
-
-  it('requires customBump in custom mode', () => {
-    expect(() => merge({ bumpMode: 'custom' })).toThrow(/customBump/)
   })
 })
 
@@ -81,18 +115,34 @@ describe('loadConfig', () => {
   it('reads package.json#changelog', async () => {
     writeFileSync(
       join(dir, 'package.json'),
-      JSON.stringify({ changelog: { bumpMode: 'commit-count' } }),
+      JSON.stringify({ changelog: { bumpMinorPreMajor: true } }),
     )
-    expect((await loadConfig(dir)).bumpMode).toBe('commit-count')
+    expect((await loadConfig(dir)).bumpMinorPreMajor).toBe(true)
   })
 
   it('loads an .mjs config with functions', async () => {
     writeFileSync(
       join(dir, 'changelog.config.mjs'),
-      "export default { bumpMode: 'custom', customBump: (_c, v) => v }\n",
+      "export default { formatter: (entry) => '## ' + entry.version }\n",
     )
     const cfg = await loadConfig(dir)
-    expect(typeof cfg.customBump).toBe('function')
+    expect(typeof cfg.formatter).toBe('function')
+  })
+
+  it('stops on a removed bump mode in package.json#changelog', async () => {
+    writeFileSync(
+      join(dir, 'package.json'),
+      JSON.stringify({ changelog: { bumpMode: 'commit-count' } }),
+    )
+    await expect(loadConfig(dir)).rejects.toThrow(/bumpMode "commit-count" is not supported/)
+  })
+
+  it('stops on customBump in an .mjs config', async () => {
+    writeFileSync(
+      join(dir, 'changelog.config.mjs'),
+      "export default { bumpMode: 'custom', customBump: (_c, v) => v }\n",
+    )
+    await expect(loadConfig(dir)).rejects.toThrow(/customBump is not supported/)
   })
 
   it('refuses TypeScript configs with a clear message', async () => {

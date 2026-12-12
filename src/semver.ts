@@ -113,19 +113,6 @@ function withPrerelease(target: Semver, current: Semver, preid: string): string 
   return formatSemver({ ...target, prerelease: [preid, String(counter)], build: [] })
 }
 
-/** Increment by N patch levels (used by commit-count mode). */
-export function incPatchBy(version: string, n: number, preid?: string): string {
-  const s = parseSemver(version)
-  if (s.prerelease.length > 0) {
-    // N commits on top of a pre-release: advance the pre-release counter, or
-    // graduate the line as-is.
-    const line = { ...s, prerelease: [], build: [] }
-    return preid ? withPrerelease(line, s, preid) : formatSemver(line)
-  }
-  const target = { ...s, patch: s.patch + n, prerelease: [], build: [] }
-  return preid ? withPrerelease(target, s, preid) : formatSemver(target)
-}
-
 /**
  * Increment a version by a bump level.
  *

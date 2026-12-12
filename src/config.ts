@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 import { join, resolve } from 'node:path'
 
+import { removedBumpOptionErrors } from './bump.js'
 import { getRemoteUrl } from './git.js'
 import { normalizeRepositoryUrl } from './repository.js'
 import { isValidSemver } from './semver.js'
@@ -52,7 +53,6 @@ export const DEFAULT_GROUPS: GroupDef[] = [
 
 export function defaultConfig(): ChangelogConfig {
   return {
-    bumpMode: 'semver',
     initialVersion: '0.0.0',
     bumpMap: { ...DEFAULT_BUMP_MAP },
     includeTypes: null,
@@ -144,7 +144,13 @@ export function mergeConfig(
   user: Partial<ChangelogConfig>,
 ): ChangelogConfig {
   validateUserConfig(user)
-  const { $schema: _schema, ...rest } = user as Partial<ChangelogConfig> & { $schema?: string }
+  // bumpMode can only be the no-op 'semver' once validation has passed, so it
+  // is left out of the resolved config together with $schema.
+  const {
+    $schema: _schema,
+    bumpMode: _bumpMode,
+    ...rest
+  } = user as Partial<ChangelogConfig> & { $schema?: string }
   const merged: ChangelogConfig = {
     ...base,
     ...rest,
@@ -167,6 +173,8 @@ export function mergeConfig(
 const LEVELS = ['major', 'minor', 'patch', 'none']
 const KNOWN_KEYS = new Set([
   '$schema',
+  // No longer options. They stay known so that validation reports what
+  // replaced them instead of "unknown key".
   'bumpMode',
   'customBump',
   'initialVersion',
@@ -206,13 +214,7 @@ function validateUserConfig(user: unknown): void {
   for (const key of Object.keys(u)) {
     if (!KNOWN_KEYS.has(key)) errors.push(`unknown key "${key}"`)
   }
-  if ('bumpMode' in u && !['semver', 'commit-count', 'custom'].includes(u.bumpMode as string)) {
-    errors.push(
-      `bumpMode must be 'semver', 'commit-count' or 'custom' (got ${JSON.stringify(u.bumpMode)})`,
-    )
-  }
-  if ('customBump' in u && typeof u.customBump !== 'function')
-    errors.push('customBump must be a function')
+  errors.push(...removedBumpOptionErrors(u))
   if ('formatter' in u && typeof u.formatter !== 'function')
     errors.push('formatter must be a function')
   if (
@@ -319,9 +321,6 @@ function validateUserConfig(user: unknown): void {
 }
 
 function validateConfig(c: ChangelogConfig): void {
-  if (c.bumpMode === 'custom' && typeof c.customBump !== 'function') {
-    throw new Error("bumpMode='custom' requires a customBump function")
-  }
   const anyOutput = c.output.versionsJson || c.output.markdown || c.output.packageJson
   if (!anyOutput) {
     throw new Error(

@@ -38,8 +38,14 @@ describe('schemas', () => {
   })
 
   it('accepts a full config and rejects typos', () => {
-    const { customBump: _c, formatter: _f, ...json } = { ...defaultConfig(), $schema: 'x' }
+    const { formatter: _f, ...json } = { ...defaultConfig(), $schema: 'x' }
     expect(validateConfig(json), JSON.stringify(validateConfig.errors)).toBe(true)
     expect(validateConfig({ bumpmode: 'semver' })).toBe(false)
+  })
+
+  it('accepts bumpMode "semver" from older configs and rejects the removed modes', () => {
+    expect(validateConfig({ bumpMode: 'semver', bumpMinorPreMajor: true })).toBe(true)
+    expect(validateConfig({ bumpMode: 'commit-count' })).toBe(false)
+    expect(validateConfig({ bumpMode: 'custom' })).toBe(false)
   })
 })

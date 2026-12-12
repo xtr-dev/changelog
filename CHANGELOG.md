@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.0.29](https://github.com/xtr-dev/changelog/compare/v0.0.27...v0.0.29) - 2026-12-12
+
+### Features
+- leave the git author name out of versions.json by default ([e9eb9dd](https://github.com/xtr-dev/changelog/commit/e9eb9dd0f601e8c4e897c19e4f387184c92c772a))
+- store only an allow-list of commit trailers in versions.json ([23a4e32](https://github.com/xtr-dev/changelog/commit/23a4e32c6768782ca0d3d77c23713d96c5a35f98))
+
 ## [0.0.27](https://github.com/xtr-dev/changelog/compare/v0.0.12...v0.0.27) - 2026-10-02
 
 ### Features

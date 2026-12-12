@@ -13,6 +13,7 @@
  * gets type='other' so the caller can decide whether to drop or include it.
  */
 
+import { BREAKING_TRAILERS } from './trailers.js'
 import type { CommitNote, ParsedCommit, RawCommit } from './types.js'
 
 const HEADER_RE =
@@ -20,8 +21,6 @@ const HEADER_RE =
 
 const FOOTER_TOKEN_RE = /^(?<token>[A-Z][A-Za-z-]+(?:\s[A-Z][A-Za-z-]+)?):\s*(?<value>.+)$/
 const FOOTER_HASH_RE = /^(?<token>[A-Z][A-Za-z-]+)\s+#(?<value>\d+)$/
-
-const BREAKING_TITLES = new Set(['BREAKING CHANGE', 'BREAKING-CHANGE', 'BREAKING'])
 
 export function parseCommit(raw: RawCommit): ParsedCommit {
   const subject = raw.subject.trim()
@@ -70,7 +69,7 @@ export function parseCommit(raw: RawCommit): ParsedCommit {
 
   const { notes, trimmedBody } = parseBody(raw.body)
   for (const n of notes) {
-    if (BREAKING_TITLES.has(n.title.toUpperCase())) {
+    if (BREAKING_TRAILERS.has(n.title.toUpperCase())) {
       breakingReasons.push(n.title)
     }
   }

@@ -14,7 +14,10 @@ export {
   buildChangelogMarkdown,
   insertChangelogSection,
 } from './format.js'
-export { preview, release, releaseNotes, releaseCommitPattern } from './release.js'
+export { preview, release, releaseNotes, releaseCommitPattern, scrub } from './release.js'
+export type { ScrubInput, ScrubOutcome } from './release.js'
+export { DEFAULT_KEEP_TRAILERS, isKeptTrailer, keptNotes, scrubEntries } from './trailers.js'
+export type { ScrubResult } from './trailers.js'
 export {
   emptyArchiveFile,
   emptyVersionsFile,

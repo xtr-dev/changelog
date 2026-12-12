@@ -6,7 +6,12 @@ import { parseArgs as parseNodeArgs } from 'node:util'
 
 import { loadConfig } from './config.js'
 import { c, colorGroup, colorLevel, setColor, sym } from './pretty.js'
-import { preview as runPreview, release as runRelease, releaseNotes } from './release.js'
+import {
+  preview as runPreview,
+  release as runRelease,
+  releaseNotes,
+  scrub as runScrub,
+} from './release.js'
 
 const OPTIONS = {
   cwd: { type: 'string' },
@@ -44,6 +49,7 @@ const COMMAND_OPTIONS: Record<string, OptionName[]> = {
     'message',
   ],
   notes: COMMON,
+  scrub: [...COMMON, 'execute'],
   init: COMMON,
   help: COMMON,
 }
@@ -91,6 +97,7 @@ function helpText(): string {
     `  ${cmd('release')}                     Apply the release`,
     `  ${cmd('unreleased')}                  Print the would-be next entry as JSON`,
     `  ${cmd('notes')} [version]             Print a release's notes as markdown (default: newest)`,
+    `  ${cmd('scrub')}                       Remove trailers that are not kept from stored entries`,
     `  ${cmd('init')}                        Scaffold config`,
     `  ${cmd('help')}                        Show this help`,
     '',
@@ -105,7 +112,7 @@ function helpText(): string {
     `  ${flag('--release-as')} <version>      Release exactly this version (e.g. 1.0.0)`,
     '',
     h('Release options'),
-    `  ${flag('--execute')}                   Actually write files (default: dry-run)`,
+    `  ${flag('--execute')}                   Actually write files (default: dry-run; also for scrub)`,
     `  ${flag('--commit')}                    Create a release commit (implies --execute)`,
     `  ${flag('--tag')}                       Create an annotated tag (implies --commit)`,
     `  ${flag('--push')}                      Push commit + tag (implies --tag)`,
@@ -199,6 +206,28 @@ async function main(): Promise<void> {
       )
     }
     stdout.write(json ? JSON.stringify(notes, null, 2) + '\n' : notes.markdown)
+    return
+  }
+
+  if (command === 'scrub') {
+    const execute = flags.execute === true
+    const result = await runScrub({ cwd, config, execute })
+    if (json) {
+      stdout.write(JSON.stringify(result, null, 2) + '\n')
+    } else if (result.removed === 0) {
+      stdout.write(`${c.dim(sym.arrow)} ${c.dim('nothing to scrub')}\n`)
+    } else if (execute) {
+      stdout.write(`${c.green(sym.check)} ${c.bold('removed')} ${result.removed} trailers\n`)
+      for (const f of result.filesWritten) {
+        stdout.write(`  ${c.dim(sym.bullet)} ${c.dim('wrote')} ${f}\n`)
+      }
+    } else {
+      stdout.write(
+        `${c.dim(sym.arrow)} ${result.removed} trailers would be removed ${c.dim('— pass ')}` +
+          c.yellow('--execute') +
+          c.dim(' to write files\n'),
+      )
+    }
     return
   }
 

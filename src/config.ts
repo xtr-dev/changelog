@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path'
 import { getRemoteUrl } from './git.js'
 import { normalizeRepositoryUrl } from './repository.js'
 import { isValidSemver } from './semver.js'
+import { DEFAULT_KEEP_TRAILERS } from './trailers.js'
 import type { BumpLevel, ChangelogConfig, GroupDef } from './types.js'
 
 export const DEFAULT_BUMP_MAP: Record<string, BumpLevel> = {
@@ -57,6 +58,7 @@ export function defaultConfig(): ChangelogConfig {
     includeTypes: null,
     excludeTypes: [],
     groups: DEFAULT_GROUPS.map((g) => ({ ...g, types: [...g.types] })),
+    keepTrailers: [...DEFAULT_KEEP_TRAILERS],
     output: {
       versionsJson: {
         path: 'changelog/versions.json',
@@ -173,6 +175,7 @@ const KNOWN_KEYS = new Set([
   'includeTypes',
   'excludeTypes',
   'groups',
+  'keepTrailers',
   'output',
   'repositoryUrl',
   'tagPrefix',
@@ -237,6 +240,8 @@ function validateUserConfig(user: unknown): void {
   }
   if ('excludeTypes' in u && !isStringArray(u.excludeTypes))
     errors.push('excludeTypes must be an array of strings')
+  if ('keepTrailers' in u && !isStringArray(u.keepTrailers))
+    errors.push('keepTrailers must be an array of strings')
   if ('bumpMap' in u) {
     const map = u.bumpMap
     if (!map || typeof map !== 'object' || Array.isArray(map)) {

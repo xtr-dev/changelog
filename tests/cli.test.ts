@@ -117,6 +117,38 @@ describe('cli', () => {
     expect(cli(repo.cwd, 'notes', '9.9.9').stderr).toMatch(/no release 9.9.9 recorded/)
   })
 
+  it('scrub is a dry run without --execute and cleans stored entries with it', () => {
+    repo.commit('feat: a')
+    expect(cli(repo.cwd, 'release', '--execute').code).toBe(0)
+    expect(cli(repo.cwd, 'scrub').stdout).toContain('nothing to scrub')
+
+    // An entry as an older version stored it, with a co-author trailer.
+    const path = join(repo.cwd, 'changelog/versions.json')
+    const file = JSON.parse(readFileSync(path, 'utf8')) as {
+      versions: Array<{ groups: Record<string, Array<{ notes: unknown[] }>> }>
+    }
+    file.versions[0]!.groups.features![0]!.notes = [
+      { title: 'Closes', text: '4' },
+      { title: 'Co-authored-by', text: 'Jane Doe <jane.doe@mail.example>' },
+    ]
+    writeFileSync(path, `${JSON.stringify(file, null, 2)}\n`)
+
+    const dry = cli(repo.cwd, 'scrub')
+    expect(dry.code).toBe(0)
+    expect(dry.stdout).toContain('1 trailers would be removed')
+    expect(readFileSync(path, 'utf8')).toContain('mail.example')
+
+    const done = JSON.parse(cli(repo.cwd, 'scrub', '--execute', '--json').stdout) as {
+      removed: number
+      filesWritten: string[]
+    }
+    expect(done.removed).toBe(1)
+    expect(done.filesWritten).toHaveLength(1)
+    expect(readFileSync(path, 'utf8')).not.toContain('mail.example')
+    expect(readFileSync(path, 'utf8')).toContain('"Closes"')
+    expect(cli(repo.cwd, 'scrub', '--push').stderr).toMatch(/--push does not apply to "scrub"/)
+  })
+
   it('init writes a config with a $schema and refuses to overwrite it', () => {
     expect(cli(repo.cwd, 'init').code).toBe(0)
     const cfg = JSON.parse(readFileSync(join(repo.cwd, 'changelog.config.json'), 'utf8')) as {

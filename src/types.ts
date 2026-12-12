@@ -45,6 +45,7 @@ export interface VersionEntryChange {
   commit: string
   /** Full SHA, used for commit links. Absent in entries written by older versions. */
   hash?: string
+  /** Git author name. Written only when ChangelogConfig.includeAuthor is on. */
   author?: string
   breaking: boolean
   /** The commit's trailers that are on the keepTrailers list, plus breaking-change footers. */
@@ -136,6 +137,14 @@ export interface ChangelogConfig {
    * markdown links (Closes, Fixes, Resolves, Refs and their variants).
    */
   keepTrailers?: string[]
+
+  /**
+   * Store the git author name of each commit as `author` in its change record.
+   * Default false: the name is not written, and it is removed from the entries
+   * already in versions.json and archive.json at the next release. With true,
+   * new entries get it and stored values are left as they are.
+   */
+  includeAuthor?: boolean
 
   /** Output targets — all opt-in. */
   output: {

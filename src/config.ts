@@ -59,6 +59,7 @@ export function defaultConfig(): ChangelogConfig {
     excludeTypes: [],
     groups: DEFAULT_GROUPS.map((g) => ({ ...g, types: [...g.types] })),
     keepTrailers: [...DEFAULT_KEEP_TRAILERS],
+    includeAuthor: false,
     output: {
       versionsJson: {
         path: 'changelog/versions.json',
@@ -176,6 +177,7 @@ const KNOWN_KEYS = new Set([
   'excludeTypes',
   'groups',
   'keepTrailers',
+  'includeAuthor',
   'output',
   'repositoryUrl',
   'tagPrefix',
@@ -240,6 +242,9 @@ function validateUserConfig(user: unknown): void {
   }
   if ('excludeTypes' in u && !isStringArray(u.excludeTypes))
     errors.push('excludeTypes must be an array of strings')
+  if ('includeAuthor' in u && typeof u.includeAuthor !== 'boolean') {
+    errors.push('includeAuthor must be a boolean')
+  }
   if ('keepTrailers' in u && !isStringArray(u.keepTrailers))
     errors.push('keepTrailers must be an array of strings')
   if ('bumpMap' in u) {

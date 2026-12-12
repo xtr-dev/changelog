@@ -314,15 +314,18 @@ describe('scrubEntries', () => {
 
     const first = scrubEntries(entries)
     expect(first.removed).toBe(8)
+    expect(first.authorsRemoved).toBe(8)
     expect(entries).toEqual(before) // the input is not mutated
     expect(JSON.stringify(first.entries)).not.toMatch(LEAKS)
 
-    // Put the removed notes back: the result must equal the input exactly.
+    // Apart from the removed notes and author names, the result must equal
+    // the input exactly.
     const expected = structuredClone(before)
     for (const entry of expected) {
       for (const changes of Object.values(entry.groups)) {
         for (const c of changes ?? []) {
           c.notes = c.notes.filter((n) => ['BREAKING CHANGE', 'Closes'].includes(n.title))
+          delete c.author
         }
       }
     }
@@ -331,6 +334,7 @@ describe('scrubEntries', () => {
 
     const second = scrubEntries(first.entries)
     expect(second.removed).toBe(0)
+    expect(second.authorsRemoved).toBe(0)
     expect(second.entries).toBe(first.entries)
   })
 
@@ -343,7 +347,7 @@ describe('scrubEntries', () => {
       groups: { other: [{ type: 'chore', scope: null, description: 'x', commit: 'a' } as never] },
     }
     const dirty = storedEntry('0.2.0')
-    const result = scrubEntries([dirty, clean])
+    const result = scrubEntries([dirty, clean], undefined, { includeAuthor: true })
     expect(result.entries[1]).toBe(clean)
     expect(result.entries[0]).not.toBe(dirty)
     expect(result.entries[0]!.groups.fixes?.[2]).toBe(dirty.groups.fixes?.[2])
@@ -426,7 +430,7 @@ describe('existing versions.json and archive.json', () => {
     const head = repo.git(['rev-parse', 'HEAD'])
 
     const dry = await scrub({ cwd: repo.cwd, config: cfg() })
-    expect(dry).toEqual({ removed: 12, filesWritten: [] })
+    expect(dry).toEqual({ removed: 12, authorsRemoved: 12, filesWritten: [] })
     expect(readFileSync(join(repo.cwd, 'changelog/versions.json'), 'utf8')).toBe(before)
 
     const done = await scrub({ cwd: repo.cwd, config: cfg(), execute: true })
@@ -448,7 +452,141 @@ describe('existing versions.json and archive.json', () => {
     )
 
     const again = await scrub({ cwd: repo.cwd, config: cfg(), execute: true })
-    expect(again).toEqual({ removed: 0, filesWritten: [] })
+    expect(again).toEqual({ removed: 0, authorsRemoved: 0, filesWritten: [] })
+  })
+})
+
+describe('author names', () => {
+  let repo: TempRepo
+  beforeEach(() => {
+    repo = createTempRepo()
+  })
+  afterEach(() => {
+    repo.cleanup()
+  })
+
+  const changesOf = (file: VersionsFile): VersionEntryChange[] =>
+    file.versions.flatMap((v) => Object.values(v.groups).flatMap((g) => g ?? []))
+
+  /** versions.json and archive.json as a version that always stored `author` wrote them. */
+  function seed(): void {
+    mkdirSync(join(repo.cwd, 'changelog'), { recursive: true })
+    const file = (versions: VersionEntry[]) =>
+      `${JSON.stringify({ $schema: 'x', schemaVersion: 2, versions }, null, 2)}\n`
+    writeFileSync(join(repo.cwd, 'changelog/versions.json'), file([storedEntry('0.3.0')]))
+    writeFileSync(join(repo.cwd, 'changelog/archive.json'), file([storedEntry('0.1.0')]))
+    repo.git(['add', 'changelog'])
+    repo.git(['commit', '-m', 'chore(release): v0.3.0 [skip ci]'])
+    repo.tag('v0.3.0')
+  }
+
+  it('is not stored by default, and not printed by unreleased or preview', async () => {
+    repo.commit('feat: a')
+    repo.commit('fix!: b')
+    const cfg = withMarkdown()
+    expect((await preview({ cwd: repo.cwd, config: cfg })).entry).not.toHaveProperty(
+      'groups.features.0.author',
+    )
+    const r = await release({ cwd: repo.cwd, config: cfg })
+    const changes = changesOf(readJson<VersionsFile>(repo.cwd, 'changelog/versions.json'))
+    expect(changes).toHaveLength(3) // the breaking fix is listed in two groups
+    expect(changes.every((c) => !('author' in c))).toBe(true)
+    expect(readFileSync(join(repo.cwd, 'changelog/versions.json'), 'utf8')).not.toContain('author')
+    // The parsed commits handed to customBump still carry the git author name.
+    expect(r.commits.map((c) => c.raw.author)).toEqual(['Test', 'Test'])
+  })
+
+  it('is stored with includeAuthor, and a formatter sees it only then', async () => {
+    repo.commit('feat: a')
+    const seen: Array<string | undefined> = []
+    const formatter = (entry: VersionEntry): string => {
+      seen.push(entry.groups.features?.[0]?.author)
+      return `## [${entry.version}]\n`
+    }
+    const on = mergeConfig(defaultConfig(), { includeAuthor: true })
+    const p = await preview({ cwd: repo.cwd, config: on })
+    expect(p.entry!.groups.features?.[0]?.author).toBe('Test')
+
+    formatVersionMarkdown(p.entry!, { ...on, formatter })
+    const off = await preview({ cwd: repo.cwd, config: defaultConfig() })
+    formatVersionMarkdown(off.entry!, { ...defaultConfig(), formatter })
+    expect(seen).toEqual(['Test', undefined])
+
+    await release({ cwd: repo.cwd, config: on })
+    const changes = changesOf(readJson<VersionsFile>(repo.cwd, 'changelog/versions.json'))
+    expect(changes.map((c) => c.author)).toEqual(['Test'])
+    expect(() =>
+      mergeConfig(defaultConfig(), { includeAuthor: 'yes' } as unknown as ChangelogConfig),
+    ).toThrow(/includeAuthor must be a boolean/)
+  })
+
+  it('release removes it from stored entries, in the archive too, and nothing else', async () => {
+    seed()
+    repo.commit('fix: next')
+    // archiveAfter 10 (the default): nothing rotates, so only the clean-up can touch the archive.
+    const r = await release({ cwd: repo.cwd, config: withMarkdown() })
+    expect(r.filesWritten.some((f) => f.endsWith('archive.json'))).toBe(true)
+
+    const versions = readJson<VersionsFile>(repo.cwd, 'changelog/versions.json')
+    const archive = readJson<VersionsFile>(repo.cwd, 'changelog/archive.json')
+    expect([...changesOf(versions), ...changesOf(archive)].some((c) => 'author' in c)).toBe(false)
+
+    // Each stored entry is the original minus dropped notes and author, key order kept.
+    const expected = (version: string): VersionEntry => {
+      const entry = storedEntry(version)
+      for (const changes of Object.values(entry.groups)) {
+        for (const c of changes ?? []) {
+          c.notes = c.notes.filter((n) => ['BREAKING CHANGE', 'Closes'].includes(n.title))
+          delete c.author
+        }
+      }
+      return entry
+    }
+    expect(JSON.stringify(versions.versions[1])).toBe(JSON.stringify(expected('0.3.0')))
+    expect(JSON.stringify(archive.versions)).toBe(JSON.stringify([expected('0.1.0')]))
+
+    repo.tag(`v${r.version}`)
+    repo.commit('fix: again')
+    const second = await release({ cwd: repo.cwd, config: withMarkdown() })
+    expect(second.filesWritten.some((f) => f.endsWith('archive.json'))).toBe(false)
+  })
+
+  it('release and scrub leave stored author names alone with includeAuthor', async () => {
+    seed()
+    const on = { ...withMarkdown(), includeAuthor: true }
+
+    const scrubbed = await scrub({ cwd: repo.cwd, config: on, execute: true })
+    expect(scrubbed.removed).toBe(8)
+    expect(scrubbed.authorsRemoved).toBe(0)
+
+    repo.git(['commit', '-am', 'scrub stored entries'])
+    repo.commit('fix: next')
+    await release({ cwd: repo.cwd, config: on })
+    const versions = readJson<VersionsFile>(repo.cwd, 'changelog/versions.json')
+    const archive = readJson<VersionsFile>(repo.cwd, 'changelog/archive.json')
+    expect(changesOf(versions).map((c) => c.author)).toEqual(['Test', ...Array(4).fill('Jane')])
+    expect(changesOf(archive).map((c) => c.author)).toEqual(Array(4).fill('Jane'))
+  })
+
+  it('scrub removes it when only author names are left to remove', async () => {
+    seed()
+    await scrub({
+      cwd: repo.cwd,
+      config: { ...withMarkdown(), includeAuthor: true },
+      execute: true,
+    })
+
+    const dry = await scrub({ cwd: repo.cwd, config: withMarkdown() })
+    expect(dry).toEqual({ removed: 0, authorsRemoved: 8, filesWritten: [] })
+    const done = await scrub({ cwd: repo.cwd, config: withMarkdown(), execute: true })
+    expect(done.authorsRemoved).toBe(8)
+    expect(done.filesWritten).toHaveLength(2)
+    expect(readFileSync(join(repo.cwd, 'changelog/versions.json'), 'utf8')).not.toContain('author')
+    expect(await scrub({ cwd: repo.cwd, config: withMarkdown(), execute: true })).toEqual({
+      removed: 0,
+      authorsRemoved: 0,
+      filesWritten: [],
+    })
   })
 })
 
@@ -504,7 +642,6 @@ describe('snapshot of a real squash-merge commit', () => {
         "groups": {
           "breaking": [
             {
-              "author": "Bas",
               "breaking": true,
               "commit": "55f1059",
               "description": "refuse an unknown slug in renderTemplate (#136)",
@@ -525,7 +662,6 @@ describe('snapshot of a real squash-merge commit', () => {
           ],
           "features": [
             {
-              "author": "Bas",
               "breaking": false,
               "commit": "2701f4e",
               "description": "preview of a stored email in the admin panel (#197)",
@@ -537,7 +673,6 @@ describe('snapshot of a real squash-merge commit', () => {
           ],
           "fixes": [
             {
-              "author": "Bas",
               "breaking": true,
               "commit": "55f1059",
               "description": "refuse an unknown slug in renderTemplate (#136)",

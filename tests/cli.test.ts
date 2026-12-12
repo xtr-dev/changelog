@@ -135,7 +135,7 @@ describe('cli', () => {
 
     const dry = cli(repo.cwd, 'scrub')
     expect(dry.code).toBe(0)
-    expect(dry.stdout).toContain('1 trailers would be removed')
+    expect(dry.stdout).toContain('1 trailers and 0 author names would be removed')
     expect(readFileSync(path, 'utf8')).toContain('mail.example')
 
     const done = JSON.parse(cli(repo.cwd, 'scrub', '--execute', '--json').stdout) as {

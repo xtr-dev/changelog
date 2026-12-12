@@ -77,6 +77,11 @@
         "Ref"
       ]
     },
+    "includeAuthor": {
+      "description": "Store the git author name of each commit as author in versions.json. When false, the name is not written and is removed from stored entries at the next release.",
+      "type": "boolean",
+      "default": false
+    },
     "output": {
       "type": "object",
       "additionalProperties": false,

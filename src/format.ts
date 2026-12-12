@@ -35,7 +35,9 @@ export function buildVersionEntry(args: {
       description: c.description,
       commit: c.raw.shortHash,
       ...(c.raw.hash ? { hash: c.raw.hash } : {}),
-      ...(c.raw.author ? { author: c.raw.author } : {}),
+      // The git author name identifies a person or a machine account, so it
+      // is stored only on request.
+      ...(config.includeAuthor && c.raw.author ? { author: c.raw.author } : {}),
       breaking: c.breaking,
       // The entry is published. Trailers naming people, machines or sessions
       // (Co-authored-by, Signed-off-by, session URLs, ...) stay in git.

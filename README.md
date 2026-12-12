@@ -128,7 +128,7 @@ Commands
   release                     Apply the release
   unreleased                  Print the would-be next entry as JSON
   notes [version]             Print a release's notes as markdown (default: newest)
-  scrub                       Remove trailers that are not kept from stored entries
+  scrub                       Remove dropped trailers and author names from stored entries
   init                        Scaffold config
 
 Common options
@@ -220,6 +220,10 @@ export default {
   // Defaults shown; BREAKING CHANGE footers are always kept. See "Trailers".
   keepTrailers: ['Closes', 'Close', 'Closed', 'Fixes', 'Fix', 'Fixed',
                  'Resolves', 'Resolve', 'Resolved', 'Refs', 'Ref'],
+
+  // Store each commit's git author name as `author` in versions.json.
+  // Default false. See "Author names".
+  includeAuthor: false,
 
   // Outputs. versionsJson is always written; the others are opt-in.
   output: {
@@ -322,11 +326,25 @@ To store another trailer, set the whole list (it replaces the default):
 { "keepTrailers": ["Closes", "Fixes", "Resolves", "Refs", "Reviewed-by"] }
 ```
 
-What is not filtered: the commit subject, which is the changelog line, and the text of a kept trailer are stored as written. The commit body is never stored. The `author` field holds the git author name of the commit, without an address.
+What is not filtered: the commit subject, which is the changelog line, and the text of a kept trailer are stored as written. The commit body is never stored.
+
+### Author names
+
+The git author name of a commit is not stored either, for the same reason: it names a person or a machine account in a published file. Set `includeAuthor` to store it as `author` in each change record (the name only, never the address):
+
+```json
+{ "includeAuthor": true }
+```
+
+Nothing in the tool reads the field: the default markdown, `notes` and the text output of `preview` never printed it. What changes with the option off:
+
+- `versions.json`, `archive.json`, `unreleased`, the `entry` in `preview --json` and `release --json`, and the action's `changes-json` output have no `author`.
+- A custom `formatter(entry)` gets entries without `author`. A formatter that prints it needs `includeAuthor: true`.
+- `customBump(commits, current)` is not affected: it gets parsed commits, and `commit.raw.author` is always the git author name. The `commits` array in `preview --json` and `release --json` carries it too, along with the full commit bodies; that output goes to stdout, not into a file.
 
 ### Entries written by older versions
 
-Up to 0.0.27 every trailer was stored. `release` removes the ones that are not kept from the entries already in `versions.json` and `archive.json` when it writes the next release, so there is nothing to run by hand. It filters the `notes` arrays and leaves versions, dates, descriptions, hashes and order as they are; once the files are clean it changes nothing.
+Up to 0.0.27 every trailer and the author name were stored. `release` removes the trailers that are not kept, and the `author` fields unless `includeAuthor` is on, from the entries already in `versions.json` and `archive.json` when it writes the next release, so there is nothing to run by hand. It leaves versions, dates, descriptions, hashes and order as they are; once the files are clean it changes nothing. With `includeAuthor: true`, stored author names stay as they are.
 
 To clean a repository without waiting for its next release:
 
@@ -335,7 +353,7 @@ npx xtr-changelog scrub            # count what would be removed
 npx xtr-changelog scrub --execute  # rewrite versions.json and archive.json
 ```
 
-`scrub` writes those two files and stops: no version, no commit, no tag, and `CHANGELOG.md` is left alone (it never printed these trailers). Commit the result yourself. Narrowing `keepTrailers` later removes the trailers you took off the list from stored entries in the same way.
+`scrub` writes those two files and stops: no version, no commit, no tag, and `CHANGELOG.md` is left alone (it never printed trailers or author names). Commit the result yourself. Narrowing `keepTrailers` later removes the trailers you took off the list from stored entries in the same way.
 
 ## `CHANGELOG.md`
 
@@ -353,7 +371,7 @@ npx xtr-changelog scrub --execute  # rewrite versions.json and archive.json
 - Breaking changes are listed once, under **Breaking**, with their `BREAKING CHANGE:` note.
 - `#123` in a description and `Closes`/`Fixes`/`Refs` footers become issue links. Links need a repository URL; without one the same text is rendered unlinked.
 - With `versionsJson` on, the file is re-rendered from `versions.json` + `archive.json` on each release, so edit entries there. With `versionsJson` off, the new section is inserted above the newest one and the rest of the file is left untouched.
-- `config.formatter(entry)` replaces the per-version rendering entirely.
+- `config.formatter(entry)` replaces the per-version rendering entirely. The entry is what `versions.json` holds, so it has no `author` unless `includeAuthor` is on.
 
 ## `versions.json` schema
 
@@ -367,7 +385,7 @@ npx xtr-changelog scrub --execute  # rewrite versions.json and archive.json
       "commit": "abc1234",
       "breaking": false,
       "groups": {
-        "features": [{ "type": "feat", "scope": "cli", "description": "...", "commit": "abc1234", "hash": "abc1234…(40 chars)", "author": "Jane", "breaking": false, "notes": [] }],
+        "features": [{ "type": "feat", "scope": "cli", "description": "...", "commit": "abc1234", "hash": "abc1234…(40 chars)", "breaking": false, "notes": [] }],
         "fixes": [],
         "other": []
       }
@@ -376,7 +394,7 @@ npx xtr-changelog scrub --execute  # rewrite versions.json and archive.json
 }
 ```
 
-`notes` holds the commit's trailers that are on `keepTrailers`, plus its breaking-change footers, as `{ "title": "Closes", "text": "12" }` (see [Trailers](#trailers)).
+`notes` holds the commit's trailers that are on `keepTrailers`, plus its breaking-change footers, as `{ "title": "Closes", "text": "12" }` (see [Trailers](#trailers)). With `includeAuthor: true` each change also has `"author": "Jane"`, the git author name.
 
 `archive.json` has the same shape. Both validate against [`schema/versions.schema.json`](schema/versions.schema.json), published at `https://unpkg.com/@xtr-dev/changelog/schema/versions.schema.json`.
 
@@ -431,14 +449,14 @@ if (result.released) console.log('next version:', result.version)
 await release({ cwd: process.cwd(), config, git: { push: true } })
 ```
 
-The high-level entry points are `preview` (read-only), `release` (writes files, and runs the git steps in `git`), `releaseNotes` (markdown for a recorded version), and `scrub` (removes trailers that are not kept from stored entries). `preview` and `release` also take `preid` and `releaseAs`. Underneath, the pure building blocks are exported too — useful when you're building a custom flow:
+The high-level entry points are `preview` (read-only), `release` (writes files, and runs the git steps in `git`), `releaseNotes` (markdown for a recorded version), and `scrub` (removes dropped trailers and author names from stored entries). `preview` and `release` also take `preid` and `releaseAs`. Underneath, the pure building blocks are exported too — useful when you're building a custom flow:
 
 | Export | Purpose |
 | --- | --- |
 | `parseCommit`, `filterCommits`, `cancelReverts` | Parse a git log line into a `ParsedCommit`, cancel reverted pairs, then drop ones excluded by `includeTypes`/`excludeTypes`. |
 | `computeNextVersion`, `deriveSemverBump` | Decide the next version from parsed commits + current version. |
 | `buildVersionEntry` | Turn parsed commits into the structured entry that ends up in `versions.json`. |
-| `isKeptTrailer`, `keptNotes`, `scrubEntries` | Decide which trailers are stored, and remove the others from existing entries. `DEFAULT_KEEP_TRAILERS` is exported as a constant. `ParsedCommit.notes` still lists every trailer of the commit. |
+| `isKeptTrailer`, `keptNotes`, `scrubEntries` | Decide which trailers are stored, and remove the others (and, unless `includeAuthor` is passed, author names) from existing entries. `DEFAULT_KEEP_TRAILERS` is exported as a constant. `ParsedCommit.notes` still lists every trailer of the commit. |
 | `formatVersionMarkdown`, `buildChangelogMarkdown`, `insertChangelogSection` | Render one entry, a full `CHANGELOG.md`, or insert one entry into an existing file. |
 | `normalizeRepositoryUrl` | Turn `git@github.com:o/r.git`, `github:o/r`, etc. into a browsable `https://` base URL. |
 | `loadConfig`, `mergeConfig`, `defaultConfig` | Resolve user config against defaults. `DEFAULT_BUMP_MAP` and `DEFAULT_GROUPS` are exported as constants. |

@@ -6,7 +6,8 @@
  * (`Co-authored-by: Name <address>`, `Signed-off-by`, `Change-Id`, session
  * URLs). versions.json is a published file, so only an allow-list of trailers
  * is stored: a kind of trailer nobody has thought of yet is dropped rather
- * than copied into it.
+ * than copied into it. The git author name is left out for the same reason,
+ * unless the config asks for it (`includeAuthor`).
  */
 
 import type { CommitNote, VersionEntry, VersionEntryChange, VersionEntryGroups } from './types.js'
@@ -74,35 +75,62 @@ export function keptNotes(
 }
 
 export interface ScrubResult {
-  /** The entries, with dropped trailers removed from every change's notes. */
+  /** The entries, without dropped trailers and, unless kept, without author names. */
   entries: VersionEntry[]
-  /** How many notes were removed. 0 means `entries` is the input, untouched. */
+  /** How many notes were removed. */
   removed: number
+  /**
+   * How many change records lost their `author`. When this and `removed` are
+   * both 0, `entries` is the input, untouched.
+   */
+  authorsRemoved: number
+}
+
+export interface ScrubOptions {
+  /**
+   * Leave the `author` of stored change records in place. Pass the config's
+   * `includeAuthor`. Default false: author names are removed.
+   */
+  includeAuthor?: boolean
 }
 
 /**
- * Remove trailers that are not kept from entries that are already stored
- * (versions.json and archive.json written before the allow-list existed).
+ * Remove what is no longer stored from entries that already are (versions.json
+ * and archive.json written by versions that stored every trailer and the git
+ * author name): trailers that are not kept and, unless `includeAuthor` is set,
+ * the `author` of each change record.
  *
- * Only `notes` arrays are filtered. Versions, dates, descriptions, hashes,
- * the order of entries, groups and changes, and any field this version does
- * not know about are carried over as they are, and an entry with nothing to
- * remove is returned as the same object. Running it again removes nothing.
+ * Nothing else changes. Versions, dates, descriptions, hashes, the order of
+ * entries, groups, changes and keys, and any field this version does not know
+ * about are carried over as they are, and an entry with nothing to remove is
+ * returned as the same object. Running it again removes nothing.
  */
 export function scrubEntries(
   entries: readonly VersionEntry[],
   keepTrailers: readonly string[] = DEFAULT_KEEP_TRAILERS,
+  options: ScrubOptions = {},
 ): ScrubResult {
   let removed = 0
+  let authorsRemoved = 0
 
   const scrubChange = (change: VersionEntryChange): VersionEntryChange => {
-    if (!Array.isArray(change?.notes)) return change
-    const notes = change.notes.filter(
-      (n) => typeof n?.title !== 'string' || isKeptTrailer(n.title, keepTrailers),
-    )
-    if (notes.length === change.notes.length) return change
-    removed += change.notes.length - notes.length
-    return { ...change, notes }
+    if (!change || typeof change !== 'object') return change
+    let next = change
+    if (Array.isArray(change.notes)) {
+      const notes = change.notes.filter(
+        (n) => typeof n?.title !== 'string' || isKeptTrailer(n.title, keepTrailers),
+      )
+      if (notes.length !== change.notes.length) {
+        removed += change.notes.length - notes.length
+        next = { ...next, notes }
+      }
+    }
+    if (!options.includeAuthor && 'author' in next) {
+      const { author: _author, ...withoutAuthor } = next
+      authorsRemoved++
+      next = withoutAuthor
+    }
+    return next
   }
 
   const scrubbed = entries.map((entry) => {
@@ -121,7 +149,7 @@ export function scrubEntries(
     return changed ? { ...entry, groups } : entry
   })
 
-  return removed === 0
-    ? { entries: entries as VersionEntry[], removed }
-    : { entries: scrubbed, removed }
+  return removed === 0 && authorsRemoved === 0
+    ? { entries: entries as VersionEntry[], removed, authorsRemoved }
+    : { entries: scrubbed, removed, authorsRemoved }
 }

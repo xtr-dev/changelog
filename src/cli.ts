@@ -97,7 +97,7 @@ function helpText(): string {
     `  ${cmd('release')}                     Apply the release`,
     `  ${cmd('unreleased')}                  Print the would-be next entry as JSON`,
     `  ${cmd('notes')} [version]             Print a release's notes as markdown (default: newest)`,
-    `  ${cmd('scrub')}                       Remove trailers that are not kept from stored entries`,
+    `  ${cmd('scrub')}                       Remove dropped trailers and author names from stored entries`,
     `  ${cmd('init')}                        Scaffold config`,
     `  ${cmd('help')}                        Show this help`,
     '',
@@ -212,18 +212,19 @@ async function main(): Promise<void> {
   if (command === 'scrub') {
     const execute = flags.execute === true
     const result = await runScrub({ cwd, config, execute })
+    const found = `${result.removed} trailers and ${result.authorsRemoved} author names`
     if (json) {
       stdout.write(JSON.stringify(result, null, 2) + '\n')
-    } else if (result.removed === 0) {
+    } else if (result.removed === 0 && result.authorsRemoved === 0) {
       stdout.write(`${c.dim(sym.arrow)} ${c.dim('nothing to scrub')}\n`)
     } else if (execute) {
-      stdout.write(`${c.green(sym.check)} ${c.bold('removed')} ${result.removed} trailers\n`)
+      stdout.write(`${c.green(sym.check)} ${c.bold('removed')} ${found}\n`)
       for (const f of result.filesWritten) {
         stdout.write(`  ${c.dim(sym.bullet)} ${c.dim('wrote')} ${f}\n`)
       }
     } else {
       stdout.write(
-        `${c.dim(sym.arrow)} ${result.removed} trailers would be removed ${c.dim('— pass ')}` +
+        `${c.dim(sym.arrow)} ${found} would be removed ${c.dim('— pass ')}` +
           c.yellow('--execute') +
           c.dim(' to write files\n'),
       )

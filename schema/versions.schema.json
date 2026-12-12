@@ -47,7 +47,10 @@
         "description": { "type": "string" },
         "commit": { "type": "string", "description": "Short SHA." },
         "hash": { "type": "string", "description": "Full SHA." },
-        "author": { "type": "string" },
+        "author": {
+          "type": "string",
+          "description": "Git author name. Present only when includeAuthor is on, and in files written by versions that always stored it."
+        },
         "breaking": { "type": "boolean" },
         "notes": {
           "type": "array",

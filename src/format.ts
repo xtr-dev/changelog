@@ -1,3 +1,4 @@
+import { BREAKING_TRAILERS, ISSUE_TRAILERS, keptNotes } from './trailers.js'
 import type {
   ChangelogConfig,
   ParsedCommit,
@@ -34,9 +35,13 @@ export function buildVersionEntry(args: {
       description: c.description,
       commit: c.raw.shortHash,
       ...(c.raw.hash ? { hash: c.raw.hash } : {}),
-      ...(c.raw.author ? { author: c.raw.author } : {}),
+      // The git author name identifies a person or a machine account, so it
+      // is stored only on request.
+      ...(config.includeAuthor && c.raw.author ? { author: c.raw.author } : {}),
       breaking: c.breaking,
-      notes: c.notes,
+      // The entry is published. Trailers naming people, machines or sessions
+      // (Co-authored-by, Signed-off-by, session URLs, ...) stay in git.
+      notes: keptNotes(c.notes, config.keepTrailers),
     }
     if (c.breaking) breakingChanges.push(change)
 
@@ -131,21 +136,6 @@ export function formatVersionMarkdown(
   return lines.join('\n') + '\n'
 }
 
-const BREAKING_NOTE_TITLES = new Set(['BREAKING CHANGE', 'BREAKING-CHANGE', 'BREAKING'])
-const ISSUE_NOTE_TITLES = new Set([
-  'closes',
-  'close',
-  'closed',
-  'fixes',
-  'fix',
-  'fixed',
-  'resolves',
-  'resolve',
-  'resolved',
-  'refs',
-  'ref',
-])
-
 function formatChangeLine(c: VersionEntryChange, repo: string | null, inBreaking: boolean): string {
   const scope = c.scope ? `**${c.scope}:** ` : ''
   const breaking = c.breaking && !inBreaking ? ' ⚠️' : ''
@@ -156,7 +146,7 @@ function formatChangeLine(c: VersionEntryChange, repo: string | null, inBreaking
   let line = `${scope}${description}${breaking} (${commit})`
 
   const refs = (c.notes ?? [])
-    .filter((n) => ISSUE_NOTE_TITLES.has(n.title.toLowerCase()))
+    .filter((n) => ISSUE_TRAILERS.has(n.title.toLowerCase()))
     .flatMap((n) =>
       [...n.text.matchAll(/#?(\d+)/g)].map((m) => ({ verb: n.title.toLowerCase(), id: m[1]! })),
     )
@@ -167,7 +157,7 @@ function formatChangeLine(c: VersionEntryChange, repo: string | null, inBreaking
 
   if (inBreaking) {
     for (const note of c.notes ?? []) {
-      if (!BREAKING_NOTE_TITLES.has(note.title.toUpperCase())) continue
+      if (!BREAKING_TRAILERS.has(note.title.toUpperCase())) continue
       for (const text of note.text.split('\n')) line += `\n  ${text}`
     }
   }

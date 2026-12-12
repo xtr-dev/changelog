@@ -22,6 +22,7 @@ import {
 } from './git.js'
 import { filterCommits, parseCommit } from './parse.js'
 import { compareSemver, isValidSemver } from './semver.js'
+import { scrubEntries } from './trailers.js'
 import type {
   ChangelogConfig,
   ParsedCommit,
@@ -236,12 +237,25 @@ export async function release(input: ReleaseInput): Promise<ReleaseResult> {
   if (config.output.versionsJson) {
     const versionsPath = resolveOutputPath(cwd, config.output.versionsJson.path)
     const archivePath = resolveOutputPath(cwd, config.output.versionsJson.archivePath)
-    const versions = await readVersionsFile(versionsPath)
-    const archive = await readArchiveFile(archivePath)
+    // Entries written before trailers and author names were filtered still
+    // hold them. They are taken out here, so the first release with this
+    // version cleans the files without a separate step; after that there is
+    // nothing left to remove.
+    const scrubOptions = { includeAuthor: config.includeAuthor === true }
+    const stored = await readVersionsFile(versionsPath)
+    const storedArchive = await readArchiveFile(archivePath)
+    const scrubbedVersions = scrubEntries(stored.versions, config.keepTrailers, scrubOptions)
+    const scrubbedArchive = scrubEntries(storedArchive.versions, config.keepTrailers, scrubOptions)
+    const versions = { ...stored, versions: scrubbedVersions.entries }
+    const archive = { ...storedArchive, versions: scrubbedArchive.entries }
     const rotated = rotate(versions, archive, result.entry, config.output.versionsJson.archiveAfter)
     await writeJson(versionsPath, rotated.versions)
     filesWritten.push(versionsPath)
-    if (rotated.archiveChanged) {
+    if (
+      rotated.archiveChanged ||
+      scrubbedArchive.removed > 0 ||
+      scrubbedArchive.authorsRemoved > 0
+    ) {
       await writeJson(archivePath, rotated.archive)
       filesWritten.push(archivePath)
     }
@@ -307,6 +321,59 @@ export async function release(input: ReleaseInput): Promise<ReleaseResult> {
   }
 
   return { ...result, filesWritten, git }
+}
+
+export interface ScrubInput {
+  cwd: string
+  config: ChangelogConfig
+  /** Write the cleaned files. Without it, only count what would be removed. */
+  execute?: boolean
+}
+
+export interface ScrubOutcome {
+  /** Trailers that are not kept, found in versions.json and archive.json. */
+  removed: number
+  /** Change records holding an `author` while `includeAuthor` is off. */
+  authorsRemoved: number
+  /** Files rewritten (empty for a dry run or when nothing was found). */
+  filesWritten: string[]
+}
+
+/**
+ * Remove trailers that are not on `keepTrailers` and, unless `includeAuthor`
+ * is on, author names from the entries already in versions.json and
+ * archive.json, without cutting a release. `release` does the same on its
+ * own; this is for cleaning a repository before its next release. Nothing
+ * else in an entry changes, CHANGELOG.md is not touched (the default
+ * formatter never printed either), and no git command runs.
+ */
+export async function scrub(input: ScrubInput): Promise<ScrubOutcome> {
+  const { cwd, config } = input
+  if (!config.output.versionsJson) return { removed: 0, authorsRemoved: 0, filesWritten: [] }
+
+  const filesWritten: string[] = []
+  let removed = 0
+  let authorsRemoved = 0
+  const targets = [
+    { path: config.output.versionsJson.path, read: readVersionsFile },
+    { path: config.output.versionsJson.archivePath, read: readArchiveFile },
+  ]
+  for (const target of targets) {
+    const path = resolveOutputPath(cwd, target.path)
+    if (!existsSync(path)) continue
+    const file = await target.read(path)
+    const result = scrubEntries(file.versions, config.keepTrailers, {
+      includeAuthor: config.includeAuthor === true,
+    })
+    if (result.removed === 0 && result.authorsRemoved === 0) continue
+    removed += result.removed
+    authorsRemoved += result.authorsRemoved
+    if (input.execute) {
+      await writeJson(path, { ...file, versions: result.entries })
+      filesWritten.push(path)
+    }
+  }
+  return { removed, authorsRemoved, filesWritten }
 }
 
 /**

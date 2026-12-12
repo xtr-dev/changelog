@@ -11,7 +11,7 @@ export interface RawCommit {
 }
 
 export interface CommitNote {
-  /** e.g. 'BREAKING CHANGE', 'Closes', 'Refs' */
+  /** Trailer token, e.g. 'BREAKING CHANGE', 'Closes', 'Refs', 'Co-authored-by' */
   title: string
   text: string
 }
@@ -25,6 +25,10 @@ export interface ParsedCommit {
   breaking: boolean
   /** Reasons it's a breaking change ('!' marker, BREAKING CHANGE footer) */
   breakingReasons: string[]
+  /**
+   * Every trailer in the commit's footer block, including ones that are not
+   * stored in the changelog (see ChangelogConfig.keepTrailers).
+   */
   notes: CommitNote[]
   /** True for `Merge ...` commits — usually filtered out before formatting */
   isMerge: boolean
@@ -41,8 +45,10 @@ export interface VersionEntryChange {
   commit: string
   /** Full SHA, used for commit links. Absent in entries written by older versions. */
   hash?: string
+  /** Git author name. Written only when ChangelogConfig.includeAuthor is on. */
   author?: string
   breaking: boolean
+  /** The commit's trailers that are on the keepTrailers list, plus breaking-change footers. */
   notes: CommitNote[]
 }
 
@@ -121,6 +127,24 @@ export interface ChangelogConfig {
 
   /** Groups for output. Order matters — used in markdown sections. */
   groups: GroupDef[]
+
+  /**
+   * Commit trailers copied into an entry's `notes`, matched without regard to
+   * case. Every other trailer (Co-authored-by, Signed-off-by, Change-Id,
+   * session URLs, anything not listed) is left out, and is removed from the
+   * entries already in versions.json and archive.json at the next release.
+   * Breaking-change footers are always kept. Default: the issue references the
+   * markdown links (Closes, Fixes, Resolves, Refs and their variants).
+   */
+  keepTrailers?: string[]
+
+  /**
+   * Store the git author name of each commit as `author` in its change record.
+   * Default false: the name is not written, and it is removed from the entries
+   * already in versions.json and archive.json at the next release. With true,
+   * new entries get it and stored values are left as they are.
+   */
+  includeAuthor?: boolean
 
   /** Output targets — all opt-in. */
   output: {

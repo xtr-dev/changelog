@@ -60,6 +60,28 @@
         }
       }
     },
+    "keepTrailers": {
+      "description": "Commit trailers copied into versions.json, matched without regard to case. Replaces the defaults. Every other trailer (Co-authored-by, Signed-off-by, Change-Id, session URLs, ...) is left out, and removed from stored entries at the next release. BREAKING CHANGE footers are always kept.",
+      "$ref": "#/definitions/stringArray",
+      "default": [
+        "Closes",
+        "Close",
+        "Closed",
+        "Fixes",
+        "Fix",
+        "Fixed",
+        "Resolves",
+        "Resolve",
+        "Resolved",
+        "Refs",
+        "Ref"
+      ]
+    },
+    "includeAuthor": {
+      "description": "Store the git author name of each commit as author in versions.json. When false, the name is not written and is removed from stored entries at the next release.",
+      "type": "boolean",
+      "default": false
+    },
     "output": {
       "type": "object",
       "additionalProperties": false,

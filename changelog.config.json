@@ -1,5 +1,6 @@
 {
-  "bumpMode": "commit-count",
+  "bumpMode": "semver",
+  "bumpMinorPreMajor": true,
   "output": {
     "versionsJson": {
       "path": "changelog/versions.json",

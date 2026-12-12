@@ -159,17 +159,6 @@ describe('release (integration)', () => {
     expect(existsSync(join(repo.cwd, 'changelog/versions.json'))).toBe(false)
   })
 
-  it('commit-count mode produces N patch bumps', async () => {
-    repo.commit('feat: a')
-    repo.commit('fix: b')
-    repo.commit('docs: c')
-    repo.commit('chore: d')
-    const cfg: ChangelogConfig = { ...defaultConfig(), bumpMode: 'commit-count' }
-    const r = await preview({ cwd: repo.cwd, config: cfg })
-    expect(r.version).toBe('0.0.4')
-    expect(r.bumpLevel).toBe('patch')
-  })
-
   it('advances the version across untagged releases via versions.json (#8)', async () => {
     // No v* tags and packageJson output off: versions.json is the only record
     // of what shipped, so it has to be the anchor or every run re-stamps the

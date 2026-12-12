@@ -1,5 +1,4 @@
 {
-  "bumpMode": "semver",
   "bumpMinorPreMajor": true,
   "output": {
     "versionsJson": {

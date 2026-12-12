@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://unpkg.com/@xtr-dev/changelog/schema/config.schema.json",
   "title": "@xtr-dev/changelog config",
-  "description": "changelog.config.json, or the \"changelog\" key in package.json. Function options (customBump, formatter) are only available in JS configs.",
+  "description": "changelog.config.json, or the \"changelog\" key in package.json. The formatter function is only available in JS configs.",
   "type": "object",
   "additionalProperties": false,
   "definitions": {
@@ -12,9 +12,9 @@
   "properties": {
     "$schema": { "type": "string" },
     "bumpMode": {
-      "description": "semver: type → level via bumpMap. commit-count: one patch per commit. custom: customBump (JS configs only).",
-      "enum": ["semver", "commit-count", "custom"],
-      "default": "semver"
+      "description": "Deprecated: no longer has an effect and can be removed. The version is always derived with semver (commit type → level via bumpMap). The commit-count and custom modes were removed.",
+      "enum": ["semver"],
+      "deprecated": true
     },
     "initialVersion": {
       "description": "Version to start from when nothing records one yet.",
@@ -32,7 +32,7 @@
       "default": false
     },
     "bumpMap": {
-      "description": "Commit type → bump level (semver mode). Merged over the defaults. Breaking changes always bump major.",
+      "description": "Commit type → bump level. Merged over the defaults. Breaking changes always bump major.",
       "type": "object",
       "additionalProperties": { "$ref": "#/definitions/level" }
     },

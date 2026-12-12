@@ -31,14 +31,12 @@ export {
   compareSemver,
   formatSemver,
   inc,
-  incPatchBy,
   isValidSemver,
   parseSemver,
 } from './semver.js'
 export type {
   ArchiveFile,
   BumpLevel,
-  BumpMode,
   ChangelogConfig,
   CommitNote,
   GroupDef,

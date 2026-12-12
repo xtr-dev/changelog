@@ -43,7 +43,7 @@ describe('deriveSemverBump', () => {
   })
 })
 
-describe('computeNextVersion - semver mode', () => {
+describe('computeNextVersion', () => {
   const cfg = defaultConfig()
   it('no commits → no release', () => {
     expect(computeNextVersion('1.0.0', [], cfg)).toEqual({ next: '1.0.0', level: 'none' })
@@ -62,46 +62,38 @@ describe('computeNextVersion - semver mode', () => {
   })
 })
 
-describe('computeNextVersion - commit-count mode', () => {
-  const cfg: ChangelogConfig = { ...defaultConfig(), bumpMode: 'commit-count' }
-  it('4 commits = +0.0.4', () => {
-    const cs = [c('feat: a'), c('fix: b'), c('docs: c'), c('chore: d')]
-    expect(computeNextVersion('0.0.0', cs, cfg)).toEqual({
-      next: '0.0.4',
-      level: 'patch',
-    })
-  })
-  it('breaking still escalates to a single major', () => {
-    const cs = [c('feat: a'), c('fix!: nope'), c('docs: c')]
-    expect(computeNextVersion('1.2.3', cs, cfg)).toEqual({
-      next: '2.0.0',
-      level: 'major',
-    })
-  })
-  it('zero commits → no release', () => {
-    expect(computeNextVersion('1.2.3', [], cfg)).toEqual({ next: '1.2.3', level: 'none' })
-  })
-})
+describe('computeNextVersion - removed bump options', () => {
+  // A config object built by hand never passes through mergeConfig, so the
+  // casts stand in for a JavaScript caller that still sets the old options.
+  const withRemoved = (extra: Record<string, unknown>): ChangelogConfig =>
+    ({ ...defaultConfig(), ...extra }) as ChangelogConfig
 
-describe('computeNextVersion - custom mode', () => {
-  it('uses customBump when provided', () => {
-    const cfg: ChangelogConfig = {
-      ...defaultConfig(),
-      bumpMode: 'custom',
-      customBump: () => '9.9.9',
-    }
-    expect(computeNextVersion('1.0.0', [c('feat: x')], cfg)).toEqual({
-      next: '9.9.9',
-      level: 'major',
-    })
+  it('treats bumpMode "semver" as a no-op', () => {
+    expect(
+      computeNextVersion('0.1.0', [c('feat: x')], withRemoved({ bumpMode: 'semver' })),
+    ).toEqual({ next: '0.2.0', level: 'minor' })
   })
-  it('rejects invalid output', () => {
-    const cfg: ChangelogConfig = {
-      ...defaultConfig(),
-      bumpMode: 'custom',
-      customBump: () => 'not-a-version',
+
+  it('stops on the removed modes instead of deriving a semver version', () => {
+    for (const bumpMode of ['commit-count', 'custom']) {
+      expect(() =>
+        computeNextVersion('0.0.3', [c('fix: a'), c('fix: b')], withRemoved({ bumpMode })),
+      ).toThrow(new RegExp(`bumpMode "${bumpMode}" is not supported.*bumpMap.*--release-as`))
     }
-    expect(() => computeNextVersion('1.0.0', [c('feat: x')], cfg)).toThrow(/invalid semver/i)
+  })
+
+  it('stops on a customBump function', () => {
+    expect(() =>
+      computeNextVersion('1.0.0', [c('feat: x')], withRemoved({ customBump: () => '9.9.9' })),
+    ).toThrow(/customBump is not supported.*bumpMap.*--release-as/)
+  })
+
+  it('stops before a forced version too', () => {
+    expect(() =>
+      computeNextVersion('1.0.0', [], withRemoved({ bumpMode: 'commit-count' }), {
+        releaseAs: '2.0.0',
+      }),
+    ).toThrow(/bumpMode "commit-count" is not supported/)
   })
 })
 
@@ -124,8 +116,7 @@ describe('computeNextVersion options', () => {
       next: '2.0.0',
       level: 'major',
     })
-    const count: ChangelogConfig = { ...cfg, bumpMode: 'commit-count' }
-    expect(computeNextVersion('0.0.12', [c('feat!: x')], count).next).toBe('0.1.0')
+    expect(computeNextVersion('0.0.12', [c('feat!: x')], cfg).next).toBe('0.1.0')
   })
 
   it('releaseAs forces a version, even with no commits', () => {

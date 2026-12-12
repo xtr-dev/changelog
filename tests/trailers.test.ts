@@ -492,7 +492,7 @@ describe('author names', () => {
     expect(changes).toHaveLength(3) // the breaking fix is listed in two groups
     expect(changes.every((c) => !('author' in c))).toBe(true)
     expect(readFileSync(join(repo.cwd, 'changelog/versions.json'), 'utf8')).not.toContain('author')
-    // The parsed commits handed to customBump still carry the git author name.
+    // The parsed commits in the result still carry the git author name.
     expect(r.commits.map((c) => c.raw.author)).toEqual(['Test', 'Test'])
   })
 

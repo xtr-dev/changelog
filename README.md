@@ -124,7 +124,6 @@ The release commit does not start the workflow again, because GitHub starts no w
 
 - Only commits with a conventional subject (`type(scope): description`) count. Merge commits and other subjects are skipped without a warning, so with squash merges the pull request title decides what is released.
 - Trailers such as `BREAKING CHANGE:` are read from the last paragraph of the commit message only. A `BREAKING CHANGE:` line followed by a blank line and a `Co-authored-by:` line is not seen, and the commit is not treated as breaking. See [Trailers](#trailers).
-- In `commit-count` mode the version says how many commits were released, not what kind. See [Bump modes](#bump-modes).
 - One run releases one package, and nothing updates the packages that depend on it.
 - The tool does not publish to npm. Only the GitHub Action can create a GitHub Release.
 - With `versions.json` on, `CHANGELOG.md` is rebuilt on every release. Edits made in it are lost, and so is a `CHANGELOG.md` that existed before the first release. See [`CHANGELOG.md`](#changelogmd).
@@ -209,7 +208,7 @@ The config is the first of these found in the working directory:
 
 A `changelog.config.ts` or `changelog.config.mts` stops the run with an error, even when one of the other files exists. Compile it to JavaScript or use JSON.
 
-The config is checked when it is loaded. An unknown key (`bumpmode`) or a wrong type (`"bumpMap": { "feat": "huge" }`) fails, and the error lists every problem found. A JSON config can point at the published schema for completion in an editor, as the file from `init` does:
+The config is checked when it is loaded. An unknown key (`tagprefix`) or a wrong type (`"bumpMap": { "feat": "huge" }`) fails, and the error lists every problem found. A JSON config can point at the published schema for completion in an editor, as the file from `init` does:
 
 ```json
 { "$schema": "https://unpkg.com/@xtr-dev/changelog/schema/config.schema.json" }
@@ -219,14 +218,12 @@ All options are optional.
 
 | Option | Type | Default | What it does |
 | --- | --- | --- | --- |
-| `bumpMode` | `'semver'`, `'commit-count'` or `'custom'` | `'semver'` | How the next version is derived. See [Bump modes](#bump-modes). |
-| `customBump` | `(commits, current) => string` | unset | Required when `bumpMode` is `'custom'`. JavaScript configs only. |
 | `initialVersion` | semver string | `'0.0.0'` | The previous version when no tag, `package.json` version or `versions.json` entry gives one. |
 | `tagPrefix` | string | `'v'` | Prefix of release tags. Tags are read and created as `<tagPrefix><version>`. |
 | `releaseCommitMessage` | string | `'chore(release): v{version} [skip ci]'` | Message of the release commit. `{version}` is replaced. Commits whose subject matches the template never count toward a release, so after changing it, release commits written with the old message count as ordinary commits. |
 | `prerelease` | string of letters, digits and `-` | unset | Cut every release as a pre-release with this identifier. See [Pre-releases](#pre-releases). |
 | `bumpMinorPreMajor` | boolean | `false` | While the major version is 0, a breaking change bumps the minor version. See [Leaving 0.x](#leaving-0x). |
-| `bumpMap` | object of type → `'major'`, `'minor'`, `'patch'` or `'none'` | see [Bump modes](#bump-modes) | Bump level per commit type in `semver` mode. Merged over the defaults, so set a type to `'none'` to stop it from causing a release. |
+| `bumpMap` | object of type → `'major'`, `'minor'`, `'patch'` or `'none'` | see [Bump levels](#bump-levels) | Bump level per commit type. Merged over the defaults, so set a type to `'none'` to stop it from causing a release. |
 | `includeTypes` | array of types, or `null` | `null` | When set, only commits of these types count. `null` means all types and an empty array means none. |
 | `excludeTypes` | array of types | `[]` | Commits of these types never count. Applied after `includeTypes`. |
 | `groups` | array of `{ title, key, types }` | Features (`feat`), Fixes (`fix`, `perf`), Other (the remaining default types) | The groups of an entry, in the order they appear in the markdown. `key` is the property name in `versions.json`, `title` the markdown heading. Replaces the defaults. A type in no group goes to `other`. |
@@ -238,6 +235,7 @@ All options are optional.
 | `repositoryUrl` | string or `false` | detected from `repository` in `package.json`, then from the `origin` remote | Base URL for links in `CHANGELOG.md`. `false` turns links off. |
 | `paths` | array of paths | unset (all paths) | Only commits that touch these paths count. Relative to the working directory. See [Monorepos](#monorepos). |
 | `formatter` | `(entry) => string` | unset | Replaces the markdown of one version section. JavaScript configs only. See [`CHANGELOG.md`](#changelogmd). |
+| `bumpMode` | `'semver'` | unset | Deprecated and without effect. See [Removed bump modes](#removed-bump-modes). |
 
 Output paths are relative to the working directory. At least one output has to be on.
 
@@ -256,9 +254,9 @@ With no tag, `output.versionsJson` off and `output.packageJson` off, nothing rec
 
 The CLI and its error messages call the previous version the "current version".
 
-### Bump modes
+### Bump levels
 
-**`semver`** (the default) takes the highest level among the commits. A breaking change is `major`. Other commits get the level `bumpMap` gives their type:
+The next version comes from the highest bump level among the commits. A breaking change is `major`. Other commits get the level `bumpMap` gives their type:
 
 | Level | Types by default |
 | --- | --- |
@@ -267,20 +265,15 @@ The CLI and its error messages call the previous version the "current version".
 
 A type that is not in `bumpMap` (say `wip`) causes no release, but its commits are listed in the entry when another commit does.
 
-**`commit-count`** adds one to the patch version for every commit that counts: 4 commits take `0.0.3` to `0.0.7`. `bumpMap` is not used, so a `feat` and a `docs` commit weigh the same, and a squash merge counts as one commit. A breaking change still gives one major bump for the whole release. The version tells a reader how many commits went in and nothing about compatibility, which fits a project that releases on every push and makes no promise yet about its API.
+A commit and its revert that fall in the same release cancel each other, provided the revert's body has git's `This reverts commit <sha>` line. A revert of a commit that was already released counts as type `revert`, also with git's own `Revert "…"` subject.
 
-**`custom`** calls your `customBump` with the parsed commits and the previous version. It returns the next version, or the previous version to skip the release. It needs a JavaScript config, for example `changelog.config.mjs`:
+### Removed bump modes
 
-```js
-/** @type {Partial<import('@xtr-dev/changelog').ChangelogConfig>} */
-export default {
-  bumpMode: 'custom',
-  customBump: (commits, current) =>
-    commits.some((c) => c.scope === 'api') ? '2.0.0' : current,
-}
-```
+Versions up to 0.0.30 had a `bumpMode` option with three values. `'semver'` worked as [Bump levels](#bump-levels) describes and is now the only behaviour. `'commit-count'` and `'custom'` were removed.
 
-In every mode, a commit and its revert that fall in the same release cancel each other, provided the revert's body has git's `This reverts commit <sha>` line. A revert of a commit that was already released counts as type `revert`, also with git's own `Revert "…"` subject.
+- `"bumpMode": "semver"` is still accepted and does nothing. You can delete the key.
+- `"bumpMode": "commit-count"` stops the run with an error. That mode added one to the patch version for every commit. The closest config is a `bumpMap` that sets every type to `'patch'`, which gives one patch bump for a release however many commits it has. To get a particular version once, pass `--release-as`.
+- `"bumpMode": "custom"` or a `customBump` function stops the run with an error. Put the rule in `bumpMap` when it depends on the commit type. For any other rule, compute the version in your own script and pass it with `--release-as <version>`. Unlike `customBump`, that script has to decide for itself when not to release, because `--release-as` releases even when no commit calls for it.
 
 ### Pre-releases
 
@@ -373,7 +366,7 @@ The git author name of a commit is not stored by default, because it names a per
 { "includeAuthor": true }
 ```
 
-With the option off, no entry has an `author`: not in the files, not in the output of `unreleased`, and not in the entry a `formatter` gets. The default markdown never prints the author. `customBump` gets parsed commits, where `commit.raw.author` is always the git author name.
+With the option off, no entry has an `author`: not in the files, not in the output of `unreleased`, and not in the entry a `formatter` gets. The default markdown never prints the author.
 
 ### Entries written by older versions
 
@@ -568,7 +561,7 @@ console.log(result.filesWritten, result.git)
 | `readVersionsFile`, `readArchiveFile`, `emptyVersionsFile`, `emptyArchiveFile`, `rotate`, `writeJson` | Read, rotate and write `versions.json` and `archive.json`. |
 | `normalizeRepositoryUrl` | Turn `git@github.com:o/r.git`, `github:o/r` and similar into an `https://` base URL. |
 | `releaseCommitPattern` | The regular expression that recognises release commits for a message template. |
-| `parseSemver`, `formatSemver`, `isValidSemver`, `compareSemver`, `inc`, `incPatchBy` | The semver helpers the tool uses. |
+| `parseSemver`, `formatSemver`, `isValidSemver`, `compareSemver`, `inc` | The semver helpers the tool uses. |
 
 The function that reads commits from git is not exported. A flow built from these parts has to read the log itself and pass each commit to `parseCommit`.
 

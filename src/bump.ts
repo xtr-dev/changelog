@@ -1,9 +1,38 @@
-import { compareSemver, inc, incPatchBy, isValidSemver, levelRank, parseSemver } from './semver.js'
+import { compareSemver, inc, isValidSemver, levelRank, parseSemver } from './semver.js'
 import type { BumpLevel, ChangelogConfig, ParsedCommit } from './types.js'
 
 /** Highest of two bump levels. */
 export function maxBump(a: BumpLevel, b: BumpLevel): BumpLevel {
   return levelRank(a) >= levelRank(b) ? a : b
+}
+
+/**
+ * Returns the problems with the bump options that no longer exist: a
+ * `bumpMode` other than 'semver', or a `customBump` function. The list is
+ * empty for a config that sets neither, or only `bumpMode: 'semver'`.
+ *
+ * Both used to pick another way of deriving the version. They are reported
+ * instead of ignored, because a repository that relied on one of them would
+ * otherwise get a different version number without notice.
+ */
+export function removedBumpOptionErrors(config: object): string[] {
+  const { bumpMode, customBump } = config as { bumpMode?: unknown; customBump?: unknown }
+  const errors: string[] = []
+  const instead =
+    'The version is always derived with semver: set which commit types bump which level with bumpMap, or force a version with --release-as.'
+  if (bumpMode === 'commit-count' || bumpMode === 'custom') {
+    errors.push(
+      `bumpMode ${JSON.stringify(bumpMode)} is not supported: this version of @xtr-dev/changelog removed the commit-count and custom bump modes. ${instead} Remove bumpMode from the config.`,
+    )
+  } else if (bumpMode !== undefined && bumpMode !== 'semver') {
+    errors.push(`bumpMode must be 'semver' or left out (got ${JSON.stringify(bumpMode)})`)
+  }
+  if (customBump !== undefined) {
+    errors.push(
+      `customBump is not supported: this version of @xtr-dev/changelog removed the custom bump mode. ${instead} Remove customBump from the config.`,
+    )
+  }
+  return errors
 }
 
 /**
@@ -48,6 +77,11 @@ export function computeNextVersion(
   config: ChangelogConfig,
   options: ComputeNextVersionOptions = {},
 ): ComputeNextVersionResult {
+  // mergeConfig reports these for a loaded config. A library caller can build
+  // the config object by hand, so they are checked here as well.
+  const removed = removedBumpOptionErrors(config)
+  if (removed.length > 0) throw new Error(removed.join('\n'))
+
   if (!isValidSemver(currentVersion)) {
     throw new Error(`Current version is not valid semver: ${currentVersion}`)
   }
@@ -69,7 +103,6 @@ export function computeNextVersion(
     return { next: currentVersion, level: 'none' }
   }
 
-  const preid = options.preid ?? config.prerelease
   // Before 1.0.0, semver lets anything change, so many projects treat a
   // breaking change as a minor bump until they declare a stable API.
   const capPreMajor = (level: BumpLevel): BumpLevel =>
@@ -77,30 +110,7 @@ export function computeNextVersion(
       ? 'minor'
       : level
 
-  if (config.bumpMode === 'custom') {
-    if (!config.customBump) {
-      throw new Error("bumpMode='custom' requires a customBump function")
-    }
-    const next = config.customBump(commits, currentVersion)
-    if (!isValidSemver(next)) {
-      throw new Error(`customBump returned invalid semver: ${next}`)
-    }
-    if (next === currentVersion) return { next, level: 'none' }
-    return { next, level: inferLevel(currentVersion, next) }
-  }
-
-  if (config.bumpMode === 'commit-count') {
-    // Breaking changes still escalate to a single major bump.
-    const hasBreaking = commits.some((c) => c.breaking)
-    if (hasBreaking) {
-      const level = capPreMajor('major')
-      return { next: inc(currentVersion, level, preid), level }
-    }
-    const n = commits.length
-    return { next: incPatchBy(currentVersion, n, preid), level: 'patch' }
-  }
-
-  // semver
+  const preid = options.preid ?? config.prerelease
   const level = capPreMajor(deriveSemverBump(commits, config.bumpMap))
   if (level === 'none') return { next: currentVersion, level }
   return { next: inc(currentVersion, level, preid), level }

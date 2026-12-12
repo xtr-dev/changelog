@@ -3,6 +3,25 @@
   "schemaVersion": 2,
   "versions": [
     {
+      "version": "0.0.30",
+      "date": "2026-12-12",
+      "commit": "1a610a5",
+      "breaking": false,
+      "groups": {
+        "other": [
+          {
+            "type": "docs",
+            "scope": null,
+            "description": "check the README against the code and state the limits (#19)",
+            "commit": "1a610a5",
+            "hash": "1a610a5fc9c2032cb1c3b404cdeeab1b11360ec3",
+            "breaking": false,
+            "notes": []
+          }
+        ]
+      }
+    },
+    {
       "version": "0.0.29",
       "date": "2026-12-12",
       "commit": "e9eb9dd",

@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.0.30](https://github.com/xtr-dev/changelog/compare/v0.0.29...v0.0.30) - 2026-12-12
+
+### Other
+- check the README against the code and state the limits ([#19](https://github.com/xtr-dev/changelog/issues/19)) ([1a610a5](https://github.com/xtr-dev/changelog/commit/1a610a5fc9c2032cb1c3b404cdeeab1b11360ec3))
+
 ## [0.0.29](https://github.com/xtr-dev/changelog/compare/v0.0.27...v0.0.29) - 2026-12-12
 
 ### Features

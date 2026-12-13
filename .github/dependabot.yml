@@ -32,6 +32,18 @@ updates:
         update-types: ['version-update:semver-major']
       - dependency-name: tsup
         update-types: ['version-update:semver-major']
+      # TypeScript majors. `npm run build` fails on TypeScript 7: tsup 8 bundles
+      # rollup-plugin-dts 6.1.1, which cannot load it ("Cannot read properties of
+      # undefined (reading 'useCaseSensitiveFileNames')"). rollup-plugin-dts supports
+      # TypeScript 7 from 6.5, which arrives with tsup 9. Lift this together with the
+      # tsup entry above.
+      - dependency-name: typescript
+        update-types: ['version-update:semver-major']
+      # @types/node stays on the major of a Node version this package supports and CI
+      # runs (22), so that the typecheck rejects Node APIs that do not exist there.
+      # Raise it by hand; do not lift this.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
 
   # The actions the workflows in .github/workflows use, and the ones action.yml uses.
   - package-ecosystem: github-actions

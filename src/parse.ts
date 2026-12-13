@@ -16,10 +16,15 @@
 import { BREAKING_TRAILERS } from './trailers.js'
 import type { CommitNote, ParsedCommit, RawCommit } from './types.js'
 
+// The description and the footer value start at a non-whitespace character (`\S.*`, not
+// `.+`). With `.+` the whitespace after the colon could be matched by either `\s*` or the
+// group, and a line that ends up not matching (a carriage return further on, which `.`
+// does not cross) made the engine try every split: quadratic in the number of spaces.
+// Callers trim both captures, so what they receive is the same.
 const HEADER_RE =
-  /^(?<type>[a-zA-Z][a-zA-Z0-9_-]*)(?:\((?<scope>[^)]+)\))?(?<bang>!)?:\s*(?<description>.+)$/
+  /^(?<type>[a-zA-Z][a-zA-Z0-9_-]*)(?:\((?<scope>[^)]+)\))?(?<bang>!)?:\s*(?<description>\S.*)$/
 
-const FOOTER_TOKEN_RE = /^(?<token>[A-Z][A-Za-z-]+(?:\s[A-Z][A-Za-z-]+)?):\s*(?<value>.+)$/
+const FOOTER_TOKEN_RE = /^(?<token>[A-Z][A-Za-z-]+(?:\s[A-Z][A-Za-z-]+)?):\s*(?<value>\S.*)$/
 const FOOTER_HASH_RE = /^(?<token>[A-Z][A-Za-z-]+)\s+#(?<value>\d+)$/
 
 export function parseCommit(raw: RawCommit): ParsedCommit {

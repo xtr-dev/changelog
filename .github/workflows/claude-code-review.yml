@@ -10,13 +10,35 @@ on:
     #   - "src/**/*.js"
     #   - "src/**/*.jsx"
 
+# No job gets a GITHUB_TOKEN permission unless it asks for one below.
+permissions: {}
+
 jobs:
+  # The review needs the repository secret CLAUDE_CODE_OAUTH_TOKEN. A job cannot test a
+  # secret in its own `if`, so this one does and hands the answer on. Without the secret
+  # the review is skipped instead of failing the pull request. That is the case for every
+  # pull request Dependabot opens: its runs get Dependabot's own secrets, not the
+  # repository's.
+  review-configured:
+    runs-on: ubuntu-latest
+    permissions: {}
+    outputs:
+      configured: ${{ steps.check.outputs.configured }}
+    steps:
+      - id: check
+        env:
+          TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          if [ -n "$TOKEN" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "CLAUDE_CODE_OAUTH_TOKEN is not set, so the Claude review is skipped." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   claude-review:
-    # Optional: Filter by PR author
-    # if: |
-    #   github.event.pull_request.user.login == 'external-contributor' ||
-    #   github.event.pull_request.user.login == 'new-developer' ||
-    #   github.event.pull_request.author_association == 'FIRST_TIME_CONTRIBUTOR'
+    needs: review-configured
+    if: needs.review-configured.outputs.configured == 'true'
 
     runs-on: ubuntu-latest
     permissions:

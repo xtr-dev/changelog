@@ -3,6 +3,10 @@ name: CI
 on:
   pull_request:
 
+# Both jobs only read the checkout; neither writes to the repository or the pull request.
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest

@@ -1,0 +1,45 @@
+# Dependabot configuration for this repository.
+#
+# Security updates arrive as one pull request for all packages that have an open alert,
+# instead of one pull request per package. Version updates run weekly.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      security:
+        applies-to: security-updates
+        patterns:
+          - '*'
+      # Minor and patch releases of development tools in one pull request. A major release
+      # of a tool gets a pull request of its own, because it needs its changelog read.
+      development:
+        applies-to: version-updates
+        dependency-type: development
+        update-types:
+          - minor
+          - patch
+    ignore:
+      # vitest 5 and tsup 9 need Node 22; CI still tests on Node 20 and the package
+      # supports it (engines.node >= 20). Remove these when Node 20 is dropped.
+      - dependency-name: vitest
+        update-types: ['version-update:semver-major']
+      - dependency-name: '@vitest/coverage-v8'
+        update-types: ['version-update:semver-major']
+      - dependency-name: tsup
+        update-types: ['version-update:semver-major']
+
+  # The actions the workflows in .github/workflows use, and the ones action.yml uses.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions:
+        patterns:
+          - '*'

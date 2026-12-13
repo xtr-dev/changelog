@@ -13,6 +13,32 @@ const raw = (subject: string, body = ''): RawCommit => ({
 })
 
 describe('parseCommit', () => {
+  // git keeps a lone carriage return in a subject, and `.` does not match one, so these
+  // lines cannot match. Before the fix each took time quadratic in the run of spaces
+  // (about 4 s for 80,000 spaces, over a minute for the 300,000 used here).
+  it('rejects a subject with spaces and carriage returns after the colon in linear time', () => {
+    const subject = `feat:${' '.repeat(300_000)}\rx\ry`
+    const start = performance.now()
+    const c = parseCommit(raw(subject))
+    expect(performance.now() - start).toBeLessThan(2000)
+    expect(c.unconventional).toBe(true)
+  })
+
+  it('gives up on a footer with spaces and carriage returns after the colon in linear time', () => {
+    const body = `details\n\nRefs:${' '.repeat(300_000)}\rx\ry`
+    const start = performance.now()
+    const c = parseCommit(raw('feat: add thing', body))
+    expect(performance.now() - start).toBeLessThan(2000)
+    expect(c.notes).toEqual([])
+  })
+
+  it('drops the whitespace between the colon and the description', () => {
+    expect(parseCommit(raw('feat:   add thing')).description).toBe('add thing')
+    expect(parseCommit(raw('feat:add thing')).description).toBe('add thing')
+    const c = parseCommit(raw('fix: thing', 'text\n\nRefs:   #12'))
+    expect(c.notes).toEqual([{ title: 'Refs', text: '#12' }])
+  })
+
   it('parses type-only header', () => {
     const c = parseCommit(raw('feat: add thing'))
     expect(c.type).toBe('feat')

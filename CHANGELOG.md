@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.0](https://github.com/xtr-dev/changelog/compare/v0.0.30...v0.1.0) - 2026-12-13
+
+### Breaking
+- always derive the version with semver; remove the commit-count and custom bump modes ([#21](https://github.com/xtr-dev/changelog/issues/21)) ([0f78e5c](https://github.com/xtr-dev/changelog/commit/0f78e5c015ba0285af8843b4c5849a60631587b5))
+
+### Other
+- release by hand and derive the version with semver ([#20](https://github.com/xtr-dev/changelog/issues/20)) ([5185ecf](https://github.com/xtr-dev/changelog/commit/5185ecf4e010448ce41ce9531a322f4b55dc0e97))
+
 ## [0.0.30](https://github.com/xtr-dev/changelog/compare/v0.0.29...v0.0.30) - 2026-12-12
 
 ### Other

@@ -3,6 +3,47 @@
   "schemaVersion": 2,
   "versions": [
     {
+      "version": "0.1.0",
+      "date": "2026-12-13",
+      "commit": "0f78e5c",
+      "breaking": true,
+      "groups": {
+        "breaking": [
+          {
+            "type": "feat",
+            "scope": null,
+            "description": "always derive the version with semver; remove the commit-count and custom bump modes (#21)",
+            "commit": "0f78e5c",
+            "hash": "0f78e5c015ba0285af8843b4c5849a60631587b5",
+            "breaking": true,
+            "notes": []
+          }
+        ],
+        "features": [
+          {
+            "type": "feat",
+            "scope": null,
+            "description": "always derive the version with semver; remove the commit-count and custom bump modes (#21)",
+            "commit": "0f78e5c",
+            "hash": "0f78e5c015ba0285af8843b4c5849a60631587b5",
+            "breaking": true,
+            "notes": []
+          }
+        ],
+        "other": [
+          {
+            "type": "ci",
+            "scope": null,
+            "description": "release by hand and derive the version with semver (#20)",
+            "commit": "5185ecf",
+            "hash": "5185ecf4e010448ce41ce9531a322f4b55dc0e97",
+            "breaking": false,
+            "notes": []
+          }
+        ]
+      }
+    },
+    {
       "version": "0.0.30",
       "date": "2026-12-12",
       "commit": "1a610a5",
